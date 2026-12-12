@@ -108,3 +108,28 @@ h1, h2, h3, p { margin: 0; }
   .segment { grid-template-columns: 64px minmax(0, 1fr); gap: 8px; }
   .stamp { width: 61px; }
 }
+
+.tools { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 10px 0; font-size: 13px; }
+.tools :is(button, input, select), #terms, .jump {
+  border: 1px solid var(--line); border-radius: 7px; background: white; color: var(--deep);
+  padding: 6px 9px; font: inherit; min-width: 0;
+}
+.tools input { flex: 1; width: 120px; }
+.tools button:hover, .jump:hover, .tools [aria-pressed=true] { background: var(--mint); border-color: var(--accent); }
+details { margin: 12px 0; font-size: 13px; color: var(--deep); }
+summary { cursor: pointer; }
+#terms, .jump { width: 100%; margin-top: 6px; text-align: left; overflow-wrap: anywhere; }
+#terms { min-height: 90px; }
+.segment .tools { margin: 6px 0 0; font-size: 12px; }
+.segment .tools input { flex: 0 1 110px; }
+.segment .tools span { color: #89511b; }
+#results { max-height: 35vh; overflow: auto; font-size: 13px; }
+.segment.found { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+#ai { border: 1px solid var(--line); padding: 12px; border-radius: 10px; background: var(--paper); }
+#ai summary { font-weight: 600; }
+#ai textarea { display: block; margin: 8px 0; padding: 8px; width: 100%; min-height: 68px; resize: vertical; }
+#ai #prompt { min-height: 165px; }
+#ai input { flex: 1 1 160px; }
+#ai p { line-height: 1.65; overflow-wrap: anywhere; }
+#analysis-output { margin-top: 10px; }
