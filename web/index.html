@@ -10,7 +10,7 @@
 <body>
 <header class="top">
   <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span>本地录音工作台</span></div>
-  <span class="local"><i></i>本机试用</span>
+  <span class="local"><i></i>本机转写 · 云端分析可选</span>
 </header>
 <main class="layout">
   <aside class="catalog" aria-label="录音列表">
@@ -18,6 +18,15 @@
     <label class="import" for="audio-input"><span aria-hidden="true">＋</span> 导入录音</label>
     <input class="visually-hidden" id="audio-input" type="file" accept=".wav,.m4a,.mp3,.aac,.aiff,.caf,.flac">
     <p class="hint muted">中文录音 · 最高 64 MB</p>
+    <form id="library-search" class="tools">
+      <input type="search" id="global-query" placeholder="搜索录音名或全文" aria-label="搜索录音库" required>
+      <button class="secondary">搜索</button>
+    </form>
+    <div id="results"></div>
+    <details><summary>人名与术语词典</summary>
+      <textarea id="terms" aria-label="词典" placeholder="每行一个词或人名"></textarea>
+      <button id="save-terms" class="secondary">保存词典</button>
+    </details>
     <div id="record-list"></div>
   </aside>
   <section class="workspace" aria-label="录音详情">
@@ -37,6 +46,14 @@
             <input id="position" type="range" aria-label="播放进度" min="0" max="1" step="0.01" value="0" disabled>
           </div>
         </div>
+        <div class="tools">
+          <button id="back">回退 3 秒</button>
+          <select id="speed" aria-label="播放速度">
+            <option>0.5</option><option>0.75</option><option selected value="1">1×</option>
+            <option>1.25</option><option>1.5</option><option>2</option>
+          </select>
+          <span>空格 播放 / 暂停 · J 回退 · [ ] 变速</span>
+        </div>
         <audio id="audio" preload="metadata"></audio>
       </div>
       <section class="transcript" aria-label="逐段文字">
@@ -50,6 +67,44 @@
           </div>
         </div>
         <p id="transcript-empty" class="transcript-empty muted" hidden></p>
+        <section id="review" hidden>
+          <div class="tools">
+            <input id="query" type="search" placeholder="查找文字或说话人" aria-label="段内搜索">
+            <button id="export-md">导出 Markdown</button>
+            <button id="prev">上一处</button><button id="next">下一处</button>
+            <select id="filter" aria-label="筛选段落">
+              <option value="all">全部段落</option><option value="star">已标星</option>
+              <option value="pending">待复核</option><option value="open">全部未确认</option>
+              <option value="risk">数字与日期</option><option value="term">人名与术语</option>
+              <option value="low">低置信度</option><option value="summary">要点原句</option>
+            </select>
+          </div>
+          <details id="ai">
+            <summary>智能复核 · ChatGPT / WorkBuddy / API</summary>
+            <div class="tools">
+              <select id="provider" aria-label="服务商">
+                <option value="manual">手动 · ChatGPT / WorkBuddy</option>
+                <option>WorkBuddy</option>
+              </select>
+              <input id="base" placeholder="https://…/v1" aria-label="API Base URL" hidden>
+              <input id="model" placeholder="模型 ID" aria-label="模型 ID" hidden>
+              <input id="credential" type="password" autocomplete="off" aria-label="调用凭据" hidden>
+            </div>
+            <p id="provider-note"></p>
+            <div class="tools">
+              <button id="preview">预览本次提示词</button>
+              <button id="generate" hidden>发送筛选段落生成要点</button>
+              <button id="diarize" hidden>上传整条音频区分说话人</button>
+            </div>
+            <textarea id="prompt" readonly hidden aria-label="提示词"></textarea>
+            <textarea id="reply" placeholder="粘贴 JSON 数组，段号需对应当前筛选范围" aria-label="导入要点"></textarea>
+            <button class="secondary" id="import-ai">导入要点</button>
+            <div id="analysis-output"></div>
+          </details>
+          <button class="secondary" id="channels" hidden>按左右声道区分发言人</button>
+          <p class="muted" id="progress" aria-live="polite"></p>
+          <details><summary>决定、行动与疑问 · 本地规则摘录</summary><div id="highlights"></div></details>
+        </section>
         <div id="segments" class="segments"></div>
       </section>
     </article>
