@@ -2,7 +2,7 @@
 
 在 Mac 上把音频转成带时间戳的中文转写。你可以点击时间戳回听，修改文字并保存校对版本。工作台保留导入的原音和第一次机器转写结果。
 
-[下载源码 ZIP](https://github.com/leilong611-ai/audio-review/archive/refs/heads/main.zip) · [English README](README.md)
+[下载 v0.2.0-rc.1 源码 ZIP](https://github.com/leilong611-ai/audio-review/archive/refs/tags/v0.2.0-rc.1.zip) · [English README](README.md)
 
 ## 第一次试用
 
