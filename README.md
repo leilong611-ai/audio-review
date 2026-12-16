@@ -2,7 +2,7 @@
 
 A small macOS workbench for transcribing audio, jumping to any transcript segment, and saving corrections while keeping the original audio and machine transcript.
 
-[Download source ZIP](https://github.com/leilong611-ai/audio-review/archive/refs/heads/main.zip) · [简体中文使用说明](README.zh-CN.md)
+[Download v0.2.0-rc.1 source ZIP](https://github.com/leilong611-ai/audio-review/archive/refs/tags/v0.2.0-rc.1.zip) · [简体中文使用说明](README.zh-CN.md)
 
 ## Try it on macOS
 
