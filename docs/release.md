@@ -1,6 +1,6 @@
 # Audio Review v0.2.0-rc.1
 
-这是 macOS 源码候选版。下载并解压 Source code (zip)，按[中文说明](../README.zh-CN.md)启动。首次试用可全程使用本机功能。
+这是 macOS 源码候选版。验收请下载并解压 [v0.2.0-rc.1 源码 ZIP](https://github.com/leilong611-ai/audio-review/archive/refs/tags/v0.2.0-rc.1.zip)，不要用随 main 更新的 ZIP。环境要求见[中文说明](../README.zh-CN.md)。
 
 ## 新增功能
 
@@ -13,7 +13,16 @@
 
 Linux Chromium 和 Python 使用合成音频、虚构转写及模拟接口。自动检查覆盖 Swift 编译和浏览器回归。以下项目需在 Mac 上验证。
 
-1. 运行 `/bin/zsh ./Start.command --check`，按中文说明生成虚构演示 WAV 并转写。
+在解压目录中运行以下命令。每次新验收都创建空库，避免演示 WAV 命中旧记录。只用虚构样本，不填密钥，不调用联网功能。
+
+```zsh
+/bin/zsh ./Start.command --check &&
+  demo=$(/usr/bin/mktemp -d "$HOME/audio-review-rc1.XXXXXXXX") &&
+  echo "$demo" &&
+  /bin/zsh ./Start.command --data-dir "$demo"
+```
+
+1. 另开终端进入同一目录，运行 `/bin/zsh ./samples/make-demo.command`。打开启动终端打印的地址，确认录音库为空，再导入生成的 WAV，点击「本机转写」。
 2. 搜索一个词，点只听本段，核对停止位置。双击正文修订，标星并导出 Markdown。
-3. 重启后核对修订和星标，切换到机器稿比对原文。用手动导入模式核实要点回听。
+3. 在启动终端按 Ctrl+C，在同一终端运行 `/bin/zsh ./Start.command --data-dir "$demo"`，打开新打印的地址。确认修订和星标保留、机器稿仍是原文。不要重新执行建库命令。用手动导入模式核实要点回听。
 4. 可选联网功能待真实账号验证。仅在接受对应平台费用和数据处理方式时使用。
