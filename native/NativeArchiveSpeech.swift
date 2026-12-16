@@ -8,7 +8,7 @@ import Speech
 import AVFoundation
 import CoreMedia
 
-struct NativeSegment: Codable { let start: Double; let end: Double; let text: String }
+struct NativeSegment: Codable { let start: Double; let end: Double; let text: String; var confidence: Double? }
 struct NativeResult: Codable {
     let provider: String; let locale: String; let source_file: String
     let segments: [NativeSegment]
@@ -33,7 +33,7 @@ struct NativeResult: Codable {
         guard !FileManager.default.fileExists(atPath: dest.path) else { exit(3) }
         let module = SpeechTranscriber(
             locale: locale, transcriptionOptions: [], reportingOptions: [],
-            attributeOptions: [.audioTimeRange]
+            attributeOptions: [.audioTimeRange, .transcriptionConfidence]
         )
         let analyzer = SpeechAnalyzer(modules: [module], options: .init(priority: .utility, modelRetention: .whileInUse))
         let collect = Task { () throws -> [NativeSegment] in
@@ -69,13 +69,15 @@ private func timedSegments(_ text: AttributedString, fallback: CMTimeRange) -> [
     var segments: [NativeSegment] = []
     var start: Double?
     var end = 0.0
+    var confidence: Double?
     var words = ""
     let punctuation = CharacterSet(charactersIn: "。！？；!?;")
 
     func finish() {
         if let start, end > start, !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            segments.append(NativeSegment(start: start, end: end, text: words))
+            segments.append(NativeSegment(start: start, end: end, text: words, confidence: confidence))
         }
+        confidence = nil
         start = nil
         words = ""
     }
@@ -94,6 +96,10 @@ private func timedSegments(_ text: AttributedString, fallback: CMTimeRange) -> [
             } else {
                 end = max(end, time.end.seconds)
             }
+        }
+        if let score = run.transcriptionConfidence, score.isFinite,
+           !piece.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters)).isEmpty {
+            confidence = min(confidence ?? 1, Double(score))
         }
         words.append(piece)
     }

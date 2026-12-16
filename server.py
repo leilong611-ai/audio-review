@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Loopback-only recording library, local transcription, and versioned corrections."""
 import argparse
+import http.client
+import providers
 from datetime import datetime, timezone
 import fcntl
 import hashlib
@@ -28,7 +30,7 @@ AUDIO_TYPES = {
     '.flac': 'audio/flac',
 }
 MAX_AUDIO = 64 * 1024 * 1024
-RECORDING_ROUTE = re.compile(r'/api/recordings/([0-9a-f]{64})(?:/(audio|transcribe|corrections))?')
+RECORDING_ROUTE = re.compile(r'/api/recordings/([0-9a-f]{64})(?:/(audio|transcribe|corrections|review|analysis))?')
 
 
 class Problem(Exception):
@@ -83,6 +85,7 @@ class Library:
             raise PermissionError('录音库须由当前用户拥有，且只允许当前用户访问。')
         self.engine = engine
         self.lock = threading.Lock()
+        self.provider_lock = threading.Lock()
         self.engine_lock = threading.Lock()
         self.active = set()
 
@@ -122,7 +125,109 @@ class Library:
         versions = sorted((item / 'corrections').glob('[0-9]*.json'), reverse=True)
         data['versions'] = [int(path.stem) for path in versions]
         data['correction'] = read_json(versions[0]) if versions else None
+        review = item / 'review.json'
+        data['review'] = read_json(review) if review.exists() else {}
+        analysis = item / 'analysis.json'
+        data['analysis'] = read_json(analysis) if analysis.exists() else {}
         return data
+
+    def search(self, query):
+        hits = []
+        for item in self.path.iterdir():
+            if not re.fullmatch(r'[0-9a-f]{64}', item.name) or not (item / 'recording.json').is_file():
+                continue
+            record = self.detail(item)
+            if query in record['name'].lower():
+                hits.append({'id': item.name, 'name': record['name']})
+            for index, segment in enumerate((record['machine'] or {}).get('segments', [])):
+                correction = record['correction']
+                text = correction['texts'][index] if correction else segment['text']
+                speaker = record['review'].get(str(index), {}).get('speaker', '')
+                if not speaker and record['analysis'].get('speakers'):
+                    speaker = record['analysis']['speakers'][index]
+                line = (speaker + ' ' + text).strip()
+                position = line.lower().find(query)
+                if position >= 0:
+                    hits.append({'id': item.name, 'name': record['name'], 'index': index,
+                                 'start': segment['start'], 'excerpt': line[max(0, position - 35):position + 90]})
+        return hits
+
+    def analyze(self, item, options):
+        if not isinstance(options, dict) or options.get('action') not in ('summary', 'import', 'speakers'):
+            raise Problem(400, '分析请求无效。')
+        if not self.provider_lock.acquire(blocking=False):
+            raise Problem(409, '已有分析进行中。')
+        try:
+            record = self.detail(item)
+            revision = (record['correction'] or {}).get('revision', 0)
+            if not record['machine'] or options.get('revision') != revision:
+                raise Problem(409, '稿件已更新，请重新打开。')
+            action = options['action']
+            analysis = record['analysis']
+            if action == 'speakers':
+                analysis['speakers'] = providers.diarize(item, record, options['key'])
+            else:
+                raw = options['reply'] if action == 'import' else providers.summarize(options)
+                raw = re.sub(r'^`{3}(?:json)?\s*|`{3}$', '', raw.strip()).strip()
+                entries = json.loads(raw)
+                indices = options['indices']
+                count = len(record['machine']['segments'])
+                if not isinstance(entries, list) or not 1 <= len(entries) <= 100:
+                    raise Problem(422, '未得到有效要点列表。')
+                clean = []
+                for entry in entries:
+                    number = entry['段号']
+                    text = entry['内容']
+                    kind = entry['类型']
+                    if (type(number) is not int or not 1 <= number <= count or number not in indices
+                            or kind not in ('摘要', '决定', '行动', '疑问')
+                            or not isinstance(text, str) or not 0 < len(text.strip()) <= 2000):
+                        raise Problem(422, '要点类型、内容或来源段号不符合要求。')
+                    clean.append({'index': number - 1, 'text': text.strip(), 'kind': kind})
+                analysis['summary'] = {'revision': revision, 'entries': clean}
+            with self.lock:
+                latest = self._detail(item)
+                if action != 'speakers' and (latest['correction'] or {}).get('revision', 0) != revision:
+                    raise Problem(409, '分析期间稿件发生变化，结果已过期。')
+                write_json(item / 'analysis.json', analysis)
+            return analysis
+        except providers.ProviderError as error:
+            raise Problem(422, str(error)) from None
+        except (OSError, http.client.HTTPException, ValueError, KeyError, IndexError, AttributeError, TypeError):
+            raise Problem(502, '连接、保存或解析失败，请先核对服务商调用记录和返回格式。') from None
+        finally:
+            self.provider_lock.release()
+
+    def update_review(self, item, request):
+        if not isinstance(request, dict):
+            raise Problem(400, '复核信息无效。')
+        with self.lock:
+            current = self._detail(item)
+            segments = (current['machine'] or {}).get('segments', [])
+            index = request.get('index')
+            if type(index) is not int or not 0 <= index < len(segments):
+                raise Problem(400, '段落无效。')
+            review = current['review']
+            key = str(index)
+            row = review.get(key, {})
+            revision = (current['correction'] or {}).get('revision', 0)
+            if request.get('previous') != row or request.get('revision') != revision:
+                raise Problem(409, '复核内容已变化，请重新打开录音。')
+            field = request.get('field')
+            value = request.get('value')
+            if field == 'speaker' and isinstance(value, str) and len(value) <= 60:
+                row[field] = value.strip()
+            elif field == 'star' and isinstance(value, bool):
+                row[field] = value
+            elif field == 'confirmed' and isinstance(value, bool):
+                correction = current['correction']
+                text = correction['texts'][index] if correction else segments[index]['text']
+                row[field] = text if value else None
+            else:
+                raise Problem(400, '复核信息无效。')
+            review[key] = row
+            write_json(item / 'review.json', review)
+            return row
 
     def import_audio(self, stream, length, name):
         extension = Path(name).suffix.lower()
@@ -164,7 +269,8 @@ class Library:
             raise Problem(409, '另一条录音正在转写，请稍后重试。')
         try:
             with self.lock:
-                if (item / 'machine.json').exists():
+                transcript = item / 'machine.json'
+                if transcript.exists() and read_json(transcript)['segments'] != []:
                     return self._detail(item)
                 self.active.add(item.name)
             data = read_json(item / 'recording.json')
@@ -194,13 +300,19 @@ class Library:
                 start, end = float(segment['start']), float(segment['end'])
                 content = segment['text'].strip()
                 if math.isfinite(start) and math.isfinite(end) and 0 <= start < end and content:
-                    segments.append({'start': start, 'end': end, 'text': content})
+                    entry = {'start': start, 'end': end, 'text': content}
+                    confidence = segment.get('confidence')
+                    if type(confidence) in (int, float) and 0 <= confidence <= 1:
+                        entry['confidence'] = confidence
+                    segments.append(entry)
+            if not segments:
+                raise Problem(422, '未识别到有效语音。原音已保留，可点击「本机转写」重试。')
             segments.sort(key=lambda segment: segment['start'])
             with self.lock:
                 write_json(item / 'machine.json', {
                     'engine': 'Apple Speech', 'locale': 'zh-CN', 'source_sha256': item.name,
                     'created_at': utc_now(), 'segments': segments,
-                    'end_time': max((segment['end'] for segment in segments), default=0),
+                    'end_time': max(segment['end'] for segment in segments),
                 })
                 return self._detail(item)
         finally:
@@ -291,7 +403,8 @@ class Handler(BaseHTTPRequestHandler):
                 mime = mimetypes.guess_type(file)[0]
                 return self.file(file, mime + '; charset=utf-8')
             if path == '/api/session':
-                return self.json(200, {'token': self.server.token})
+                terms = library.path / 'terms.json'
+                return self.json(200, {'token': self.server.token, 'providers': providers.CHAT, 'terms': read_json(terms) if terms.exists() else ''})
             if path == '/api/recordings':
                 return self.json(200, library.summaries())
             match = RECORDING_ROUTE.fullmatch(path)
@@ -309,8 +422,25 @@ class Handler(BaseHTTPRequestHandler):
             if path == '/api/recordings':
                 name = unquote(self.headers.get('X-Recording-Name', ''))
                 return self.json(201, library.import_audio(self.rfile, self.length(), name))
+            if path == '/api/search':
+                length = self.length()
+                if not 0 < length <= 4096:
+                    raise Problem(400, '请输入较短的关键词。')
+                query = self.rfile.read(length).decode().strip().lower()
+                return self.json(200, library.search(query) if query else [])
+            if path == '/api/terms':
+                length = self.length()
+                if not 0 < length <= 65536:
+                    raise Problem(400, '词典大小无效。')
+                try:
+                    terms = self.rfile.read(length).decode('utf-8')
+                except UnicodeError:
+                    raise Problem(400, '词典格式无效。') from None
+                with library.lock:
+                    write_json(library.path / 'terms.json', terms.strip())
+                return self.json(200, {})
             match = RECORDING_ROUTE.fullmatch(path)
-            if match and match[2] in {'transcribe', 'corrections'}:
+            if match and match[2] in {'transcribe', 'corrections', 'review', 'analysis'}:
                 item = library.record(match[1])
                 if match[2] == 'transcribe':
                     return self.json(200, library.transcribe(item))
@@ -321,6 +451,10 @@ class Handler(BaseHTTPRequestHandler):
                     request = json.loads(self.rfile.read(length))
                 except (ValueError, UnicodeError):
                     raise Problem(400, '校对内容格式错误。') from None
+                if match[2] == 'analysis':
+                    return self.json(200, library.analyze(item, request))
+                if match[2] == 'review':
+                    return self.json(200, library.update_review(item, request))
                 return self.json(200, library.correct(item, request))
         raise Problem(404, '找不到这个入口。')
 

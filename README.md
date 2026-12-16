@@ -2,13 +2,13 @@
 
 A small macOS workbench for transcribing audio, jumping to any transcript segment, and saving corrections while keeping the original audio and machine transcript.
 
-[Download source ZIP](https://github.com/leilong611-ai/audio-review/archive/refs/heads/main.zip) · [简体中文使用说明](README.zh-CN.md)
+[Download v0.2.0-rc.1 source ZIP](https://github.com/leilong611-ai/audio-review/archive/refs/tags/v0.2.0-rc.1.zip) · [简体中文使用说明](README.zh-CN.md)
 
 ## Try it on macOS
 
 Download the source ZIP above and extract it before opening Terminal.
 
-The current candidate has been tested on macOS 27.2.1. First-run reports on macOS 26 are especially welcome.
+This release candidate awaits hands-on macOS verification. See the [release checklist](docs/release.md).
 
 1. Use macOS 26+, Python 3.9+, an Xcode toolchain with the macOS 26 SDK or later, and installed Simplified Chinese Apple Speech assets. The current interface and transcription are in Simplified Chinese.
 2. In Terminal, enter the extracted folder and run `/bin/zsh ./Start.command --check`. The first check compiles the speech helper. When it reports readiness, start the workbench with `/bin/zsh ./Start.command --data-dir ~/workbench-demo` to keep trial recordings in a separate library.
@@ -30,3 +30,30 @@ A useful first contribution can be an installation report, a repeatable test for
 Audio Review is licensed under the GNU Affero General Public License, version 3 or any later version (AGPL-3.0-or-later).
 
 [Full license](LICENSE) · [Third-party notices and modification details](THIRD_PARTY_NOTICES.md)
+
+
+## Review shortcuts and filters
+
+Press Enter to search the library by title, speaker or latest text. Click a result to play it.
+Use 导出 Markdown to save the visible transcript rows with timestamps and speaker labels.
+Within a recording, use Enter / Shift+Enter to move between matching segments. Double-click
+text to edit. With the page focused, Space toggles playback, J rewinds three seconds and
+[ / ] change speed. Single-segment playback stops at the segment end.
+
+Pending review includes unconfirmed stars, numbers, dates, dictionary matches (one term
+per line), keyword-based decision/action/question excerpts and segments with an Apple
+confidence minimum below 0.7 when available. Edits invalidate confirmation of changed text.
+Assign speaker names manually. For separate stereo microphones, decoded files up to 8 MiB
+and 180 seconds also support temporary dominant-channel labels.
+
+## Optional online review
+
+Open 智能复核 after transcription. The default manual mode lets you copy the prompt to
+ChatGPT or WorkBuddy and paste the JSON array back with the same recording and filters.
+For direct calls, choose a provider, enter a Chat Completions model ID and API key,
+or enter a trusted HTTPS base URL for a compatible provider. WorkBuddy requires its
+desktop assistant online and a pre-authorized OAuth access token with local assistant
+read and invoke scopes. Use trusted input with tools disabled. ChatGPT and OpenAI API
+billing are separate. Confirm the destination before sending selected text or, for
+OpenAI speaker analysis, the complete audio (WAV, MP3, M4A or FLAC up to 25 MB).
+Requests can incur fees even if a response times out. See [setup details](README.zh-CN.md).

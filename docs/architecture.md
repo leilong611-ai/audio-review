@@ -18,3 +18,28 @@ The workbench serves browser assets locally. The speech helper uses installed as
 Run `/bin/zsh ./Start.command --check`, then start the workbench and follow [the demo workflow](../README.md). For a startup change, confirm that the printed address opens and that a second run without a custom port also starts. For audio and correction changes, check timestamp playback and revision persistence, and verify that the original and machine transcript stay intact.
 
 Use synthetic examples in [contributions](../CONTRIBUTING.md). Share only the minimum sanitized information needed to reproduce a problem. Keep actual recording data, user paths, runtime addresses and identifying screenshots private. Discuss changes to data collection, storage or network access before implementing them.
+
+## Local review data
+
+The session returns the library dictionary from terms.json. POST /api/terms replaces
+it atomically. POST /api/recordings/{id}/review checks the correction revision and
+previous row before updating review.json inside the recording folder. Rows use stable
+machine segment indices and store stars, speaker names and the exact confirmed text.
+A different text requires fresh confirmation. Search reads recording details via
+loopback. Excerpts and dominant-channel detection run in the browser. New machine
+segments may include the lowest timed token confidence supplied by Apple.
+Empty results are retryable, including existing empty transcripts.
+
+Run python -m unittest discover -s tests with Playwright and Chromium installed.
+
+## Explicit remote analysis
+
+POST /api/search scans the local library and returns matching excerpts. POST
+/api/recordings/{id}/analysis accepts a pasted list locally or explicitly submits
+selected numbered text over HTTPS to a Chat Completions endpoint or WorkBuddy's
+local assistant API. The latter polls incremental messages with a per-request tag.
+Speaker analysis submits the complete audio to OpenAI, uses only speaker intervals,
+and assigns labels by majority overlap. Manual names take precedence. Provider calls
+use one-shot credentials, no redirects and no automatic submission retries. The
+server validates source indices and revision before atomically replacing the
+corresponding result in analysis.json. Generated text can contain errors.
