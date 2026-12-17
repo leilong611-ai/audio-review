@@ -15,6 +15,16 @@ This release candidate awaits hands-on macOS verification. See the [release chec
 3. In a second terminal, enter the same folder and run `/bin/zsh ./samples/make-demo.command` to generate a fictional demo WAV for personal local testing. The script uses the Tingting system voice. Open the local address printed in the launch terminal. The system selects a port when the workbench starts. Import the WAV printed by the demo command, or use audio you have permission to process.
 4. Click **本机转写** to transcribe. Click a timestamp to play that section. Use **开始校对** and **保存校对** to edit and save. Reload to check the saved revision. Stop the workbench with Ctrl+C in the launch terminal.
 
+## Troubleshooting the `--check` result
+
+`/bin/zsh ./Start.command --check` now reports *why* it failed, so you know what to check next. Use the message to tell the three cases apart, then rerun the same command:
+
+- **System / toolchain problem** — macOS below 26, or the helper cannot be compiled with Xcode/the macOS SDK. Check **System Settings → General → About** for the macOS version, and confirm the Xcode command-line tools and macOS 26+ SDK are installed (`xcode-select --install`). Upgrade the system or toolchain if needed.
+- **Simplified Chinese asset missing** — Apple Speech is available, but the installed `zh-CN` speech asset is not present. This is not a code bug: install/download the Simplified Chinese Apple Speech asset (**System Settings → General → Language & Region** → add Chinese, or **Accessibility → Spoken Content → Voices**), which may need network access the first time. The workbench only uses assets already installed on the Mac.
+- **Apple Speech or `zh-CN` unsupported** — this Mac cannot provide Apple Speech or cannot resolve the Chinese locale. Check the system language support and whether this device supports Apple Speech; add Simplified Chinese in Language & Region if needed.
+
+On success the check prints `已就绪。中文 Apple 语音资产可用。` Failure messages are de-identified: they never show raw system paths, tokens or underlying error details. In every case, rerun `/bin/zsh ./Start.command --check` after fixing the cause. The same guidance is available in [简体中文](README.zh-CN.md).
+
 ## Where your data stays
 
 The workbench listens only on the local loopback address. The default library is `~/Library/Application Support/Local Audio Workbench/Recordings`. With `--data-dir`, the selected library holds the audio, filenames, machine transcripts and saved corrections. Use the same option when restarting to reopen that library. Other software on the same Mac can potentially access the running workbench. Use synthetic audio on shared Macs and in public reports.

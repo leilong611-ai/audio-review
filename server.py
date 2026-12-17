@@ -32,6 +32,42 @@ AUDIO_TYPES = {
 MAX_AUDIO = 64 * 1024 * 1024
 RECORDING_ROUTE = re.compile(r'/api/recordings/([0-9a-f]{64})(?:/(audio|transcribe|corrections|review|analysis))?')
 
+# De-identified, actionable guidance for `server.py --check`. These strings never
+# include raw subprocess output, filesystem paths, tokens or error details.
+CHECK_RERUN = '/bin/zsh ./Start.command --check'
+MSG_MACOS_OLD = (
+    '需要 macOS 26 或更高版本。请在「系统设置 → 通用 → 关于本机」确认 macOS 版本；'
+    '若低于 26，请升级系统或换用 macOS 26 及更新的 Mac，然后重新运行 ' + CHECK_RERUN + '。\n'
+)
+MSG_BUILD_FAILED = (
+    '无法编译转写工具，属于系统或工具链问题。请确认已安装 Xcode 命令行工具'
+    '（xcode-select --install）、Xcode 与 macOS SDK 为 26 或更新版本，然后重新运行 '
+    + CHECK_RERUN + '。\n'
+)
+MSG_INSPECT_FAILED = (
+    '无法检查 Apple 语音资产，属于系统或工具链问题。请确认 macOS 26 与 Xcode 命令行工具可用，'
+    '然后重新运行 ' + CHECK_RERUN + '。\n'
+)
+MSG_ASSET_MISSING = (
+    '系统支持 Apple Speech，但没有安装简体中文（zh-CN）语音资产。'
+    '请到「系统设置 → 通用 → 语言与地区」添加简体中文，或在「辅助功能 → 朗读内容 → 声音」'
+    '下载简体中文语音（首次可能需要联网），安装后重新运行 ' + CHECK_RERUN + '。\n'
+)
+MSG_SPEECH_UNAVAILABLE = (
+    '这台 Mac 当前不支持 Apple Speech，属于系统能力问题。'
+    '请确认系统为 macOS 26 或更新版本且设备支持 Apple Speech，然后重新运行 ' + CHECK_RERUN + '。\n'
+)
+MSG_LOCALE_UNSUPPORTED = (
+    '系统 Apple Speech 无法识别简体中文（zh-CN），属于系统语言支持问题。'
+    '请在「系统设置 → 通用 → 语言与地区」添加简体中文并确认 Apple Speech 支持该语言，'
+    '然后重新运行 ' + CHECK_RERUN + '。\n'
+)
+MSG_CHECK_UNKNOWN = (
+    '中文 Apple 语音资产不可用。请先确认 macOS 26 与 Xcode 命令行工具正常，'
+    '再确认系统支持 Apple Speech 且已安装简体中文（zh-CN）语音资产，然后重新运行 '
+    + CHECK_RERUN + '。\n'
+)
+
 
 class Problem(Exception):
     def __init__(self, status, message):
@@ -506,22 +542,32 @@ def main():
         parser.error('请把录音库放在源码目录之外。')
     mac_version = platform.mac_ver()[0]
     if not mac_version or int(mac_version.split('.')[0]) < 26:
-        parser.exit(1, '需要 macOS 26 或更高版本。\n')
+        parser.exit(1, MSG_MACOS_OLD)
     try:
         engine = build_engine()
     except (OSError, subprocess.SubprocessError):
-        parser.exit(1, '无法编译转写工具。请检查 Xcode 工具链及 macOS SDK。\n')
+        parser.exit(1, MSG_BUILD_FAILED)
     if args.check:
         try:
             result = subprocess.run(
                 [str(engine), '--check', 'zh-CN'], capture_output=True, check=False, timeout=20,
             )
-            if result.returncode == 0 and json.loads(result.stdout).get('available'):
-                print('已就绪。中文 Apple 语音资产可用。')
-                return
-        except (OSError, ValueError, subprocess.TimeoutExpired):
-            parser.exit(1, '无法检查 Apple 语音资产。请确认系统支持 Apple Speech。\n')
-        parser.exit(1, '中文 Apple 语音资产不可用。请确认系统支持并已安装中文资产。\n')
+            report = json.loads(result.stdout)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            parser.exit(1, MSG_INSPECT_FAILED)
+        # The helper reports a de-identified `reason` so the user can tell a
+        # missing installed asset from a system/toolchain problem.
+        if result.returncode == 0 and report.get('available'):
+            print('已就绪。中文 Apple 语音资产可用。')
+            return
+        if report.get('reason') == 'asset_missing':
+            parser.exit(1, MSG_ASSET_MISSING)
+        if report.get('reason') == 'speech_unavailable':
+            parser.exit(1, MSG_SPEECH_UNAVAILABLE)
+        if report.get('reason') == 'unsupported_locale':
+            parser.exit(1, MSG_LOCALE_UNSUPPORTED)
+        # Backward compatibility: an older helper may only report available=false.
+        parser.exit(1, MSG_CHECK_UNKNOWN)
     try:
         library = Library(data_dir, engine)
     except PermissionError:
