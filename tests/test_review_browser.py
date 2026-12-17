@@ -34,6 +34,13 @@ def workbench(directory, engine):
 
 class ReviewBrowserTest(unittest.TestCase):
     def test_jump_correct_and_reopen(self):
+        """Issue #2: synthetic playback and correction review.
+
+        Uses a generated WAV with three timed segments and a mock engine, so no
+        real speech assets are needed. Covers the four acceptance points: seek to
+        the second segment's start, save a correction, read it back on reopen,
+        and keep the original WAV and machine transcript byte-for-byte intact.
+        """
         with tempfile.TemporaryDirectory() as temp, sync_playwright() as playwright:
             root = Path(temp)
             wav = root / 'fixture.wav'
@@ -65,7 +72,11 @@ class ReviewBrowserTest(unittest.TestCase):
                 row.get_by_role('button', name='从 00:04 回听第 2 段').click()
                 expect(row).to_have_class('segment active')
                 page.get_by_role('button', name='暂停原音').click()
-                self.assertTrue(4.5 <= page.locator('audio').evaluate('(a) => a.currentTime') < 7)
+                # Issue #2: playback sits near the second segment's start (4.5 s),
+                # not just anywhere in the recording.
+                current = page.locator('audio').evaluate('(a) => a.currentTime')
+                self.assertAlmostEqual(current, 4.5, delta=1.0)
+                self.assertTrue(4.5 <= current < 7)
                 page.get_by_role('button', name='开始校对').click()
                 field = row.get_by_role('textbox')
                 expect(field).to_be_focused()
