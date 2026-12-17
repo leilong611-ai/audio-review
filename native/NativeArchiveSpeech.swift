@@ -13,20 +13,39 @@ struct NativeResult: Codable {
     let provider: String; let locale: String; let source_file: String
     let segments: [NativeSegment]
 }
+/// Structured, de-identified report for `--check`. `available` is kept for backward compatibility;
+/// `reason` is one of available / asset_missing / speech_unavailable / unsupported_locale.
+private func checkReport(available: Bool, reason: String, locale: String? = nil) -> String {
+    var value: [String: Any] = ["available": available, "reason": reason]
+    if let locale = locale { value["locale"] = locale }
+    return String(data: try! JSONSerialization.data(withJSONObject: value), encoding: .utf8)!
+}
+
 @main struct NativeArchiveSpeech {
     static func main() async {
         let args = Array(CommandLine.arguments.dropFirst())
         guard args.count == 2 || args.count == 4 else { exit(2) }
         let tag = args[1]
-        guard SpeechTranscriber.isAvailable,
-              let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: tag)) else {
-            print("{\"available\":false}"); exit(4)
+        let checking = args[0] == "--check"
+
+        // The system/device does not offer Apple Speech at all.
+        guard SpeechTranscriber.isAvailable else {
+            if checking { print(checkReport(available: false, reason: "speech_unavailable")) }
+            exit(4)
+        }
+        // Apple Speech is present but cannot resolve the requested language tag.
+        guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: tag)) else {
+            if checking { print(checkReport(available: false, reason: "unsupported_locale", locale: tag)) }
+            exit(4)
         }
         let installed = await SpeechTranscriber.installedLocales.contains { $0.identifier == locale.identifier }
-        if args[0] == "--check" {
-            let value: [String: Any] = ["available": installed, "locale": locale.identifier]
-            print(String(data: try! JSONSerialization.data(withJSONObject: value), encoding: .utf8)!)
-            return
+        if checking {
+            if installed {
+                print(checkReport(available: true, reason: "available", locale: locale.identifier))
+                return
+            }
+            print(checkReport(available: false, reason: "asset_missing", locale: locale.identifier))
+            exit(4)
         }
         guard args[0] == "--transcribe", args.count == 4, installed else { exit(4) }
         let source = URL(fileURLWithPath: args[2]), dest = URL(fileURLWithPath: args[3])
